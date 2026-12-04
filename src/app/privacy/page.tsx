@@ -65,6 +65,15 @@ export default function PrivacyPage() {
           </li>
           <li>Process subscription payments (through Apple) for paid plans.</li>
           <li>Maintain the security and integrity of the Service.</li>
+          <li>
+            Understand how the app is used so we can improve it. The app
+            records which steps you reach (for example &ldquo;added a
+            piece&rdquo; or &ldquo;opened an outfit&rdquo;), with a random
+            identifier for your install and your account id once you have one.
+            It never includes your photos, what you type, or your email. This
+            stays on our own servers; it is not shared with or sold to anyone,
+            and it is deleted with your account.
+          </li>
         </ul>
         <p>
           <strong className="text-paper">

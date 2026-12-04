@@ -27,6 +27,7 @@ export const EVENT_NAMES = [
   "gap_opened",
   "shopping_started",
   "shopping_ready",
+  "shopping_failed",
   "light_switch", // props.to: light | dark
   "paywall_viewed",
   "limit_hit", // props.kind: pieces | generations | shopping
