@@ -41,6 +41,37 @@ export function capReasoning(text: string): string {
   return (lastSpace >= MIN_KEEP ? cut.slice(0, lastSpace) : cut).trim();
 }
 
+// ── Short ids ────────────────────────────────────────────────────────────────
+// Garment ids are UUIDs (~25 tokens each) and the wardrobe is resent on every
+// call, so the brain sees short stand-ins instead — p1, p2… — and every id it
+// returns is mapped back to the real UUID here, before anything leaves this file.
+// An id it invents maps to nothing and is dropped by the callers' validation.
+type IdMap = { toShort: Map<string, string>; toLong: Map<string, string> };
+
+function idMap(garments: { id: string }[]): IdMap {
+  const toShort = new Map<string, string>();
+  const toLong = new Map<string, string>();
+  garments.forEach((g, i) => {
+    const s = `p${i + 1}`;
+    toShort.set(g.id, s);
+    toLong.set(s, g.id);
+  });
+  return { toShort, toLong };
+}
+
+const shortOf = (m: IdMap, ids: string[]) => ids.map((id) => m.toShort.get(id) ?? id);
+const longOf = (m: IdMap, ids: string[]) =>
+  ids.map((id) => m.toLong.get(id.trim()) ?? "").filter((id) => id.length > 0);
+
+// One line per model call in the server log: what it cost in tokens, cached or
+// not. Lets the real cost per generation be read off the logs.
+function logUsage(call: string, usage: Anthropic.Usage | undefined) {
+  if (!usage) return;
+  console.log(
+    `[ai-usage] ${call} in=${usage.input_tokens} cache_write=${usage.cache_creation_input_tokens ?? 0} cache_read=${usage.cache_read_input_tokens ?? 0} out=${usage.output_tokens}`,
+  );
+}
+
 const SYSTEM_CORE = `You are the BLOCK27 brain.
 
 You have the user's wardrobe as text — every garment already analyzed from its
@@ -199,7 +230,8 @@ export async function composeOutfits(
   // a clean timeout into a 504. One attempt, bounded well under the cap.
   const client = new Anthropic({ timeout: CALL_TIMEOUT_MS, maxRetries: 0 });
 
-  const wardrobe = garments.map((g) => wardrobeLine(g.id, g.analysis)).join("\n");
+  const ids = idMap(garments);
+  const wardrobe = garments.map((g) => wardrobeLine(ids.toShort.get(g.id)!, g.analysis)).join("\n");
   const headed = occasion?.trim()
     ? `\n\nWhere they're headed: "${occasion.trim()}". Read it generously and let it steer the picks.`
     : "";
@@ -216,6 +248,7 @@ export async function composeOutfits(
     tool_choice: { type: "tool", name: "compose_outfits" },
     messages: [{ role: "user", content: prompt }],
   });
+  logUsage("compose_batch", response.usage);
 
   const block = response.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") {
@@ -229,7 +262,11 @@ export async function composeOutfits(
   // keep it to one short sentence; this guarantees it).
   const outfits = (Array.isArray(raw.outfits) ? raw.outfits : [])
     .slice(0, MAX_OUTFITS)
-    .map((o) => ({ ...o, reasoning: capReasoning(o.reasoning) }));
+    .map((o) => ({
+      ...o,
+      item_ids: longOf(ids, Array.isArray(o.item_ids) ? o.item_ids : []),
+      reasoning: capReasoning(o.reasoning),
+    }));
 
   // Normalize the points (trim, drop blanks, cap at four) and derive the single
   // line the existing consumers still read.
@@ -318,6 +355,46 @@ const NEXT_TOOL = {
   },
 } as unknown as Anthropic.Tool;
 
+// ── One cached prefix for the whole generation ────────────────────────────────
+// A generation is up to five next_outfit calls and one gap analysis, all over the
+// same wardrobe. They now send an IDENTICAL prefix — the same two tools, the same
+// system doctrine, and the wardrobe as the last system block, marked for caching —
+// so the first call writes the cache and the rest read it at a tenth of the price.
+// Everything that differs per call (which tool, the run so far, the instructions
+// for that step) goes in the user message, after the cached part. Changing
+// tool_choice only invalidates the messages cache, never tools or system.
+// Order matters: tools → system → messages. Don't reorder SESSION_TOOLS or edit the
+// system text per call, or every call misses.
+
+const SESSION_DOCTRINE = `${SYSTEM_CORE}
+
+Each request names the tool to use. next_outfit: produce exactly ONE outfit, or
+more=false with gap_points when nothing further is worth showing.
+wardrobe_gap_analysis: assess the wardrobe as a system and do not compose finished
+outfits. Every id you cite must be a real id from the wardrobe.`;
+
+function sessionPrefix(
+  garments: { id: string; analysis: GarmentAnalysis }[],
+  ids: IdMap,
+  language: Language,
+): Anthropic.TextBlockParam[] {
+  const wardrobe = garments.map((g) => wardrobeLine(ids.toShort.get(g.id)!, g.analysis)).join("\n");
+  return [
+    // Identical for every user in a language, so it also caches across users
+    // whenever generations land within a few minutes of each other.
+    {
+      type: "text",
+      text: SESSION_DOCTRINE + languageInstruction(language),
+      cache_control: { type: "ephemeral" },
+    },
+    {
+      type: "text",
+      text: `The user's wardrobe (${garments.length} pieces):\n${wardrobe}`,
+      cache_control: { type: "ephemeral" },
+    },
+  ];
+}
+
 export async function composeNextOutfit(
   garments: { id: string; analysis: GarmentAnalysis }[],
   occasion: string | undefined,
@@ -325,32 +402,30 @@ export async function composeNextOutfit(
   prior: PriorOutfit[],
 ): Promise<ComposeStep> {
   const client = new Anthropic({ timeout: STEP_TIMEOUT_MS, maxRetries: 0 });
+  const ids = idMap(garments);
 
-  const wardrobe = garments.map((g) => wardrobeLine(g.id, g.analysis)).join("\n");
   const headed = occasion?.trim()
-    ? `\n\nWhere they're headed: "${occasion.trim()}". Read it generously and let it steer the pick.`
+    ? `Where they're headed: "${occasion.trim()}". Read it generously and let it steer the pick.\n\n`
     : "";
   const already =
     prior.length > 0
-      ? `\n\nAlready composed this run (do not repeat these, and take a different angle):\n${prior
-          .map((p, i) => `  ${i + 1}. angle "${p.angle}" — [${p.item_ids.join(", ")}]`)
-          .join("\n")}`
-      : "\n\nThis is the first outfit of the run.";
-  const prompt = `Wardrobe (${garments.length} pieces):\n${wardrobe}${headed}${already}\n\nGive the NEXT single distinct outfit with a real hero and a fresh angle. If the wardrobe has no further strong, distinct outfit worth showing, set more=false and put what it can't do in gap_points. Never pad with a weak or near-duplicate outfit.`;
+      ? `Already composed this run (do not repeat these, and take a different angle):\n${prior
+          .map((p, i) => `  ${i + 1}. angle "${p.angle}" — [${shortOf(ids, p.item_ids).join(", ")}]`)
+          .join("\n")}\n\n`
+      : "This is the first outfit of the run.\n\n";
+  const prompt = `${headed}${already}Use the next_outfit tool. Give the NEXT single distinct outfit with a real hero and a fresh angle. If the wardrobe has no further strong, distinct outfit worth showing, set more=false and put what it can't do in gap_points. Never pad with a weak or near-duplicate outfit.`;
 
-  const system = `${SYSTEM_CORE}
-
-Produce exactly ONE outfit per call with the next_outfit tool. Set more=true and fill the outfit fields, or more=false with gap_points when there is nothing further worth showing.`;
-
+  // STEP_MAX_TOKENS is a ceiling, not a cost: billing is for tokens produced.
   const response = await client.messages.create({
     model: MODEL,
     max_tokens: STEP_MAX_TOKENS,
-    system: system + languageInstruction(language),
+    system: sessionPrefix(garments, ids, language),
     thinking: { type: "disabled" },
-    tools: [NEXT_TOOL],
+    tools: SESSION_TOOLS,
     tool_choice: { type: "tool", name: "next_outfit" },
     messages: [{ role: "user", content: prompt }],
   });
+  logUsage("compose_step", response.usage);
 
   const block = response.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") {
@@ -374,8 +449,11 @@ Produce exactly ONE outfit per call with the next_outfit tool. Set more=true and
     return { outfit: null, gap_points, done: true };
   }
 
-  const item_ids = (Array.isArray(raw.item_ids) ? raw.item_ids : []).filter(
-    (id): id is string => typeof id === "string" && id.length > 0,
+  const item_ids = longOf(
+    ids,
+    (Array.isArray(raw.item_ids) ? raw.item_ids : []).filter(
+      (id): id is string => typeof id === "string" && id.length > 0,
+    ),
   );
   return {
     outfit: {
@@ -488,6 +566,9 @@ const GAPS_TOOL = {
   },
 } as unknown as Anthropic.Tool;
 
+// Same list, same order, on every call of a generation (see sessionPrefix).
+const SESSION_TOOLS = [NEXT_TOOL, GAPS_TOOL];
+
 export async function composeGapAnalysis(
   garments: { id: string; analysis: GarmentAnalysis }[],
   occasion: string | undefined,
@@ -495,32 +576,27 @@ export async function composeGapAnalysis(
   prior: PriorOutfit[],
 ): Promise<GapAnalysis> {
   const client = new Anthropic({ timeout: GAPS_TIMEOUT_MS, maxRetries: 0 });
+  const ids = idMap(garments);
 
-  const wardrobe = garments.map((g) => wardrobeLine(g.id, g.analysis)).join("\n");
-  const headed = occasion?.trim()
-    ? `\n\nThey were dressing for: "${occasion.trim()}".`
-    : "";
+  const headed = occasion?.trim() ? `They were dressing for: "${occasion.trim()}".\n\n` : "";
   const built =
     prior.length > 0
-      ? `\n\nOutfits already built this run:\n${prior
-          .map((p, i) => `  ${i + 1}. angle "${p.angle}" — [${p.item_ids.join(", ")}]`)
-          .join("\n")}`
-      : "\n\nNo outfits could be built from this wardrobe.";
-  const prompt = `Wardrobe (${garments.length} pieces):\n${wardrobe}${headed}${built}\n\nAssess this wardrobe as a SYSTEM. Two things:\n1. GAPS: up to 4 distinct, specific things it genuinely can't do, most important first. For each, count how many ADDITIONAL coherent outfits one piece filling that gap would unlock across the actual pieces above — a real number. Don't restate what the built outfits cover. Empty if it serves most needs; never invent a gap.\n2. BLOCKED: the outfits it ALMOST makes — coherent looks where every piece is present except exactly ONE. Give the real ids of the pieces it would use and describe the one missing piece. Only true near-misses; never an outfit that's already buildable, never more than one piece missing.`;
-
-  const system = `${SYSTEM_CORE}
-
-You are assessing the wardrobe as a system — do not compose finished outfits. Record the gaps and near-misses with the wardrobe_gap_analysis tool, in the BLOCK27 voice: cold, specific, on the user's side against a thin wardrobe. Every id you cite must be a real id from the wardrobe.`;
+      ? `Outfits already built this run:\n${prior
+          .map((p, i) => `  ${i + 1}. angle "${p.angle}" — [${shortOf(ids, p.item_ids).join(", ")}]`)
+          .join("\n")}\n\n`
+      : "No outfits could be built from this wardrobe.\n\n";
+  const prompt = `${headed}${built}Use the wardrobe_gap_analysis tool, in the BLOCK27 voice: cold, specific, on the user's side against a thin wardrobe. Assess this wardrobe as a SYSTEM — do not compose finished outfits. Two things:\n1. GAPS: up to 4 distinct, specific things it genuinely can't do, most important first. For each, count how many ADDITIONAL coherent outfits one piece filling that gap would unlock across the actual pieces — a real number. Don't restate what the built outfits cover. Empty if it serves most needs; never invent a gap.\n2. BLOCKED: the outfits it ALMOST makes — coherent looks where every piece is present except exactly ONE. Give the real ids of the pieces it would use and describe the one missing piece. Only true near-misses; never an outfit that's already buildable, never more than one piece missing.`;
 
   const response = await client.messages.create({
     model: MODEL,
     max_tokens: GAPS_MAX_TOKENS,
-    system: system + languageInstruction(language),
+    system: sessionPrefix(garments, ids, language),
     thinking: { type: "disabled" },
-    tools: [GAPS_TOOL],
+    tools: SESSION_TOOLS,
     tool_choice: { type: "tool", name: "wardrobe_gap_analysis" },
     messages: [{ role: "user", content: prompt }],
   });
+  logUsage("compose_gaps", response.usage);
 
   const block = response.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") {
@@ -547,16 +623,19 @@ You are assessing the wardrobe as a system — do not compose finished outfits. 
   const blocked: BlockedOutfit[] = (Array.isArray(raw.blocked) ? raw.blocked : [])
     .map((b): BlockedOutfit | null => {
       const o = (b ?? {}) as { item_ids?: unknown; missing?: unknown };
-      const ids = Array.from(
+      const real = Array.from(
         new Set(
-          (Array.isArray(o.item_ids) ? o.item_ids : []).filter(
-            (id): id is string => typeof id === "string" && validIds.has(id),
-          ),
+          longOf(
+            ids,
+            (Array.isArray(o.item_ids) ? o.item_ids : []).filter(
+              (id): id is string => typeof id === "string",
+            ),
+          ).filter((id) => validIds.has(id)),
         ),
       );
       const missing = typeof o.missing === "string" ? o.missing.trim() : "";
-      if (ids.length === 0 || !missing) return null;
-      return { item_ids: ids, missing };
+      if (real.length === 0 || !missing) return null;
+      return { item_ids: real, missing };
     })
     .filter((b): b is BlockedOutfit => b !== null)
     .slice(0, MAX_BLOCKED);

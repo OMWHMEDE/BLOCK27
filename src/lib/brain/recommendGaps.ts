@@ -196,12 +196,23 @@ export async function recommendGaps(
     model: MODEL,
     // Room for a style_read plus a fuller same-style pick list (up to ~8).
     max_tokens: 3072,
-    system: SYSTEM + languageInstruction(language),
+    // The doctrine is the same for every user in a language: cache it, so
+    // consultations within a few minutes of each other read it at a tenth of the price.
+    system: [
+      { type: "text", text: SYSTEM + languageInstruction(language), cache_control: { type: "ephemeral" } },
+    ],
     thinking: { type: "disabled" },
     tools: [TOOL],
     tool_choice: { type: "tool", name: "plan_shopping" },
     messages: [{ role: "user", content: prompt }],
   });
+
+  const u = response.usage;
+  if (u) {
+    console.log(
+      `[ai-usage] shopping in=${u.input_tokens} cache_write=${u.cache_creation_input_tokens ?? 0} cache_read=${u.cache_read_input_tokens ?? 0} out=${u.output_tokens}`,
+    );
+  }
 
   const block = response.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") {
