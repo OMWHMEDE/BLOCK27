@@ -15,8 +15,8 @@ export default function RefundPage() {
       <Clause label="Free first">
         <p>
           Reading your wardrobe, composing outfits, the gap analysis, and the
-          shopping plan are all available on the free tier up to its monthly
-          limits. You can use BLOCK27 before you ever pay, so there is nothing to
+          shopping plan are all available on the free tier up to its one-time
+          allowance. You can use BLOCK27 before you ever pay, so there is nothing to
           refund on the free tier.
         </p>
       </Clause>

@@ -34,26 +34,26 @@ const NOTHING_COHERES: Record<Language, string> = {
 
 // "You've used all {n} generations this cycle." — {n} substituted at call time.
 const GENERATIONS_USED: Record<Language, string> = {
-  en: "You've used all {n} generations this cycle.",
-  fr: "Tu as utilisé tes {n} générations de ce cycle.",
-  es: "Has usado tus {n} generaciones de este ciclo.",
-  pt: "Você usou as suas {n} gerações deste ciclo.",
-  de: "Du hast alle {n} Generierungen dieses Zyklus verbraucht.",
-  ar: "لقد استخدمت كل الـ{n} عمليات توليد في هذه الدورة.",
-  ja: "今サイクルの{n}回の生成をすべて使いました。",
-  ko: "이번 주기의 생성 {n}회를 모두 사용했습니다.",
+  en: "You've used all {n} generations on your plan.",
+  fr: "Tu as utilisé tes {n} générations de ta formule.",
+  es: "Has usado tus {n} generaciones de tu plan.",
+  pt: "Você usou as suas {n} gerações do seu plano.",
+  de: "Du hast alle {n} Generierungen deines Tarifs verbraucht.",
+  ar: "لقد استخدمت كل الـ{n} عمليات توليد في خطتك.",
+  ja: "プランの{n}回の生成をすべて使いました。",
+  ko: "요금제의 생성 {n}회를 모두 사용했습니다.",
 };
 
-// "You've used all {n} consultations this cycle." — {n} substituted at call time.
+// "You've used all {n} consultations on your plan." — {n} substituted at call time.
 const SHOPPING_USED: Record<Language, string> = {
-  en: "You've used all {n} consultations this cycle.",
-  fr: "Tu as utilisé tes {n} consultations de ce cycle.",
-  es: "Has usado tus {n} consultas de este ciclo.",
-  pt: "Você usou as suas {n} consultas deste ciclo.",
-  de: "Du hast alle {n} Beratungen dieses Zyklus verbraucht.",
-  ar: "لقد استخدمت كل الـ{n} استشارات في هذه الدورة.",
-  ja: "今サイクルの{n}回の相談をすべて使いました。",
-  ko: "이번 주기의 상담 {n}회를 모두 사용했습니다.",
+  en: "You've used all {n} consultations on your plan.",
+  fr: "Tu as utilisé tes {n} consultations de ta formule.",
+  es: "Has usado tus {n} consultas de tu plan.",
+  pt: "Você usou as suas {n} consultas do seu plano.",
+  de: "Du hast alle {n} Beratungen deines Tarifs verbraucht.",
+  ar: "لقد استخدمت كل الـ{n} استشارات في خطتك.",
+  ja: "プランの{n}回の相談をすべて使いました。",
+  ko: "요금제의 상담 {n}회를 모두 사용했습니다.",
 };
 
 // " Upgrade for more." — appended (with a leading space) when checkout is open.
