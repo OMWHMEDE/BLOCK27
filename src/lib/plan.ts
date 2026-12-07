@@ -33,6 +33,9 @@ export const FREE_PIECE_LIMIT = TIERS.free.pieces;
 // so nobody gets a fresh allowance at the 1st. Returns the most recent monthly
 // anniversary of the anchor at or before `now`, in UTC, with the day clamped for
 // short months (a 31st anchor lands on the 30th/28th).
+// The free tier's usage window: the start of time, so every use ever counts.
+export const FREE_FOREVER = new Date(0);
+
 export function usageWindowStart(anchor: Date, now: Date = new Date()): Date {
   const day = anchor.getUTCDate();
   const h = anchor.getUTCHours();
@@ -178,7 +181,11 @@ export async function getPlan(userId: string): Promise<Plan> {
     tryOnsPerMonth: 0,
     compositionsPerMonth: limits.compositionsPerMonth + extraCompositions,
     shoppingPerMonth: limits.shoppingPerMonth + extraShopping,
-    windowStart: usageWindowStart(anchor ?? createdAt ?? new Date()),
+    // Free: the allowance is given once and never refills, so its window is all
+    // of time. Paid: it refills each month from the purchase anchor, for as long
+    // as they keep paying (a lapsed subscription reads as free, and its usage
+    // then counts against the free allowance).
+    windowStart: paid ? usageWindowStart(anchor ?? createdAt ?? new Date()) : FREE_FOREVER,
     exempt,
   };
 }

@@ -23,7 +23,7 @@ export type TierLimits = {
   priceYearlyUsd: number; // yearly, USD (0 for free)
   pieces: number;
   // Monthly caps on the brain calls (metered server-side per user). Every tier
-  // is metered — the free stylist is free up to its monthly allowance.
+  // is metered — the free stylist is free up to its one-time allowance (it never refills).
   compositionsPerMonth: number;
   shoppingPerMonth: number;
   // Try-on (the hand) is switched off for launch, so its per-tier allowance is

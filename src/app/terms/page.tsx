@@ -98,8 +98,9 @@ export default function TermsPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>
             <strong className="text-paper">Free</strong> — wardrobe analysis,
-            outfit generation, and shopping suggestions, at the free monthly
-            limits (10 pieces, 5 outfit generations, 3 shopping consultations).
+            outfit generation, and shopping suggestions, up to the free
+            allowance (10 pieces, 5 outfit generations and 3 shopping
+            consultations in total; the free allowance does not refill).
           </li>
           <li>
             <strong className="text-paper">BLOCK27</strong> —{" "}
