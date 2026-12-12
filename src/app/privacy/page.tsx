@@ -61,7 +61,7 @@ export default function PrivacyPage() {
         <p>
           <strong className="text-paper">Notifications.</strong> If you allow
           notifications, reminders (such as your morning outfit) are scheduled on
-          your device. You can turn each kind off in Settings or in your phone&apos;s
+          your device. You can turn them off at any time in your phone&apos;s
           settings.
         </p>
         <p>
