@@ -47,6 +47,24 @@ export default function PrivacyPage() {
           used to operate the product and enforce limits.
         </p>
         <p>
+          <strong className="text-paper">What you wore.</strong> When you tap
+          &ldquo;Wore it&rdquo; on an outfit, we keep which outfit you wore that
+          day, so the app can show you your week. It is deleted with your
+          account.
+        </p>
+        <p>
+          <strong className="text-paper">Feedback.</strong> If you send us a
+          message from Settings, we keep the message with your account id, the
+          app version and your platform, and read it to improve the app. It is
+          deleted with your account.
+        </p>
+        <p>
+          <strong className="text-paper">Notifications.</strong> If you allow
+          notifications, reminders (such as your morning outfit) are scheduled on
+          your device. You can turn each kind off in Settings or in your phone&apos;s
+          settings.
+        </p>
+        <p>
           <strong className="text-paper">Payment information.</strong> If you
           purchase a subscription in the iOS app, payment is processed by Apple
           through in-app purchase. We do not receive or store your card or payment

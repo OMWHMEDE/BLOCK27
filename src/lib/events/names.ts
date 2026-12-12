@@ -22,6 +22,7 @@ export const EVENT_NAMES = [
   "outfit_opened",
   "van_opened",
   "wore_it",
+  "week_opened", // "Your outfits this week"; props.worn: days logged
   // The rest of the app
   "piece_opened",
   "gap_opened",
@@ -31,6 +32,9 @@ export const EVENT_NAMES = [
   "light_switch", // props.to: light | dark
   "paywall_viewed",
   "limit_hit", // props.kind: pieces | generations | shopping
+  "feedback_sent",
+  "notif_allowed", // props.choice: allow | not_now | denied
+  "notif_opened", // props.kind: morning | evening | weekly | day1..day4 | back3 | back7
 ] as const;
 
 export type EventName = (typeof EVENT_NAMES)[number];
