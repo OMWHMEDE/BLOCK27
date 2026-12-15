@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getUserLanguage } from "@/lib/lang";
-import { enqueueJob } from "@/lib/jobs";
+import { enqueueJob, releaseUsageAdmin } from "@/lib/jobs";
 import { runJob } from "@/lib/jobs/run";
 import { getPlan } from "@/lib/plan";
 import { atOrOverCap } from "@/lib/limits";
@@ -111,10 +111,7 @@ export async function POST(request: Request) {
   });
   if (!jobId) {
     if (!plan.exempt) {
-      await supabase.rpc("release_usage", {
-        p_kind: "shopping",
-        p_period_start: periodStart,
-      });
+      await releaseUsageAdmin(createAdminClient(), user.id, "shopping", periodStart);
     }
     return NextResponse.json({ ok: false, error: ERR_GENERIC }, { status: 500 });
   }

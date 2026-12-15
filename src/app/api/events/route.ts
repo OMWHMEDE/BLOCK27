@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { authenticateRequest } from "@/lib/supabase/server";
@@ -15,6 +16,19 @@ const MAX_BATCH = 50;
 const MAX_PROPS_BYTES = 512;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // queued offline for up to a week
 const DEVICE_ID = /^[A-Za-z0-9_-]{8,64}$/;
+// Flood guard: the endpoint is open, so cap what one network can write. A real
+// phone sends a few dozen events an hour; this is far above that.
+const IP_WINDOW_MS = 10 * 60 * 1000;
+const IP_MAX_PER_WINDOW = 500;
+
+// One-way hash of the caller's address, kept only for the flood guard.
+function ipHashOf(request: Request): string | null {
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    null;
+  return ip ? createHash("sha256").update(`block27-events:${ip}`).digest("hex").slice(0, 32) : null;
+}
 
 type Incoming = { name?: unknown; props?: unknown; at?: unknown };
 
@@ -70,7 +84,22 @@ export async function POST(request: Request) {
       }));
 
     if (rows.length > 0) {
-      const { error } = await createAdminClient().from("events").insert(rows);
+      const admin = createAdminClient();
+      const ipHash = ipHashOf(request);
+      if (ipHash) {
+        const since = new Date(now - IP_WINDOW_MS).toISOString();
+        const { count } = await admin
+          .from("events")
+          .select("id", { count: "exact", head: true })
+          .eq("ip_hash", ipHash)
+          .gte("received_at", since);
+        if ((count ?? 0) + rows.length > IP_MAX_PER_WINDOW) {
+          return new NextResponse(null, { status: 204 });
+        }
+      }
+      const { error } = await admin
+        .from("events")
+        .insert(rows.map((r) => ({ ...r, ip_hash: ipHash })));
       if (error) console.error("[events] insert failed", error.message);
     }
   } catch (e) {

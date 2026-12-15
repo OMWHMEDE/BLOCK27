@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { recordUpload, uploadsExhausted } from "@/lib/upload-ledger";
 import {
   USER_PHOTOS_BUCKET,
   garmentPhotoPath,
@@ -73,11 +75,24 @@ export async function POST(request: Request) {
         reason: plan.paid
           ? `You're at the ${plan.pieceLimit}-piece cap.`
           : paymentsOpen()
-            ? "Fifteen is the free limit. Upgrade for more."
-            : "Fifteen is the free limit for now.",
+            ? `${plan.pieceLimit} is the free limit. Upgrade for more.`
+            : `${plan.pieceLimit} is the free limit for now.`,
       });
     }
   }
+
+  // Every attempt costs a moderation call (and, if it passes, an analysis), and
+  // deleting a piece frees its slot — so attempts are capped on their own:
+  // free for good, paid per billing month. Counted before the gate runs.
+  const admin = createAdminClient();
+  if (!plan.exempt && (await uploadsExhausted(admin, user.id, plan))) {
+    return NextResponse.json({
+      ok: false,
+      full: true,
+      reason: "That's the upload limit for now. Write to support if you need more.",
+    });
+  }
+  await recordUpload(admin, user.id);
 
   const result = await gate(form?.get("file"), "garment");
 
@@ -100,7 +115,8 @@ export async function POST(request: Request) {
   const garmentId = clientId ?? crypto.randomUUID();
   const path = garmentPhotoPath(user.id, garmentId);
 
-  const { error: upErr } = await supabase.storage
+  // Written with the service role: clients can't write into the bucket (0036).
+  const { error: upErr } = await admin.storage
     .from(USER_PHOTOS_BUCKET)
     .upload(path, result.bytes, {
       // A retry re-sends the same photo to the same path; allow the overwrite so
@@ -122,7 +138,7 @@ export async function POST(request: Request) {
   const thumbBytes = await makeThumbnail(result.bytes);
   if (thumbBytes) {
     const tp = garmentThumbPath(user.id, garmentId);
-    const { error: thumbErr } = await supabase.storage
+    const { error: thumbErr } = await admin.storage
       .from(USER_PHOTOS_BUCKET)
       .upload(tp, thumbBytes, {
         upsert: clientId !== null,
@@ -133,7 +149,8 @@ export async function POST(request: Request) {
     else console.error("[garments] thumbnail upload failed", thumbErr.message);
   }
 
-  const { error: insErr } = await supabase.from("garments").insert({
+  // Garment rows are server-written only (0036); the cap trigger still runs.
+  const { error: insErr } = await admin.from("garments").insert({
     id: garmentId,
     user_id: user.id,
     photo_path: path,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/supabase/server";
 import { verifyAppleJws } from "@/lib/apple/jws";
-import { appleBundleId, tierForAppleProduct } from "@/lib/apple/products";
+import { appleBundleId, sandboxAllowed, tierForAppleProduct } from "@/lib/apple/products";
 import type { AppleTransaction } from "@/lib/apple/types";
 import { setEntitlement } from "@/lib/entitlement";
 import { paymentsOpen } from "@/lib/payments";
@@ -50,6 +50,12 @@ export async function POST(request: Request) {
       { ok: false, error: "transaction not for this account" },
       { status: 403 },
     );
+  }
+
+  // A free sandbox purchase unlocks nothing in production for a regular account.
+  if (tx.environment === "Sandbox" && !sandboxAllowed(user.id)) {
+    console.warn("[apple] sandbox transaction refused for", user.id);
+    return NextResponse.json({ ok: false, error: "invalid transaction" }, { status: 403 });
   }
 
   // A subscription that has already lapsed grants nothing — let the webhook's

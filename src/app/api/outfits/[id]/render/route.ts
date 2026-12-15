@@ -15,7 +15,7 @@ import {
   hasBiometricConsent,
   touchLastActive,
 } from "@/lib/biometric";
-import { enqueueJob } from "@/lib/jobs";
+import { enqueueJob, releaseUsageAdmin } from "@/lib/jobs";
 import { runRenderStep } from "@/lib/jobs/handlers/render";
 import { captureServerError } from "@/lib/sentry/report";
 import { ERR_RETRY } from "@/lib/support";
@@ -218,7 +218,7 @@ export async function POST(
   });
   if (!jobId) {
     if (!plan.exempt) {
-      await supabase.rpc("release_usage", { p_kind: "render", p_period_start: periodStart });
+      await releaseUsageAdmin(createAdminClient(), user.id, "render", periodStart);
     }
     return NextResponse.json({ ok: false, error: ERR_RETRY }, { status: 500 });
   }
