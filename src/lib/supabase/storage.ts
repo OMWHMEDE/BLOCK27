@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { USER_PHOTOS_BUCKET, basePhotoPath, avatarPath } from "@/lib/photos";
 import type { GarmentAnalysis } from "@/lib/brain/types";
@@ -7,8 +8,9 @@ import type { GarmentAnalysis } from "@/lib/brain/types";
 // unauthenticated on a Bearer-token request (the native app), so its storage
 // signing and reads would silently fail. The caller — a server component with
 // the cookie client, or a route with the client from authenticateRequest —
-// passes the one client that carries the real user. The service-role client is
-// never used on this path; RLS is the guard.
+// passes the one client that carries the real user. RLS is the guard for every
+// read; the one exception is uploadToUserPhotos, which writes with the service
+// role because clients can no longer write into the bucket (0036).
 
 export { USER_PHOTOS_BUCKET };
 
@@ -87,8 +89,12 @@ export async function uploadToUserPhotos(
   bytes: Buffer,
   contentType = "image/jpeg",
 ): Promise<boolean> {
-  const { error } = await supabase.storage
-    .from(USER_PHOTOS_BUCKET)
+  // Writes go through the service role: clients can't write into the bucket
+  // (0036), so only paths the server built ever get stored. The caller's
+  // client is kept in the signature for the callers that pass one.
+  void supabase;
+  const { error } = await createAdminClient()
+    .storage.from(USER_PHOTOS_BUCKET)
     .upload(path, bytes, { upsert: true, contentType });
   return !error;
 }

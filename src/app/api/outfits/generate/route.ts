@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getUserLanguage } from "@/lib/lang";
 import { thinWardrobeGap, generationsUsed } from "@/lib/uiStrings";
 import { touchLastActive } from "@/lib/biometric";
-import { enqueueJob } from "@/lib/jobs";
+import { enqueueJob, releaseUsageAdmin } from "@/lib/jobs";
 import { runJob } from "@/lib/jobs/run";
 import { getPlan } from "@/lib/plan";
 import { atOrOverCap } from "@/lib/limits";
@@ -118,10 +118,7 @@ export async function POST(request: Request) {
   if (!jobId) {
     // Enqueue failed — release the slot we reserved so it isn't leaked.
     if (!plan.exempt) {
-      await supabase.rpc("release_usage", {
-        p_kind: "composition",
-        p_period_start: periodStart,
-      });
+      await releaseUsageAdmin(createAdminClient(), user.id, "composition", periodStart);
     }
     return NextResponse.json({ ok: false, error: ERR_GENERIC }, { status: 500 });
   }

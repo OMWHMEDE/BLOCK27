@@ -79,3 +79,18 @@ export function classifyNotification(
       return "ignore";
   }
 }
+
+// Sandbox purchases are free (TestFlight, sandbox testers). In production they
+// grant only to accounts on APPLE_SANDBOX_UIDS — the App Review demo account and
+// our own testers — so a free test purchase can't unlock the paid plan for
+// anyone else. Outside production (preview/dev deployments) sandbox is the
+// normal path and is always accepted.
+export function sandboxAllowed(userId: string | null): boolean {
+  if (process.env.VERCEL_ENV !== "production") return true;
+  if (!userId) return false;
+  const allow = (process.env.APPLE_SANDBOX_UIDS ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return allow.includes(userId.toLowerCase());
+}

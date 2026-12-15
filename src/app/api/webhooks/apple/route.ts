@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyAppleJws } from "@/lib/apple/jws";
-import {
-  appleBundleId,
-  classifyNotification,
-  tierForAppleProduct,
-} from "@/lib/apple/products";
+import { appleBundleId, classifyNotification, sandboxAllowed, tierForAppleProduct } from "@/lib/apple/products";
 import type { AppleNotification, AppleTransaction } from "@/lib/apple/types";
 import { setEntitlement, clearEntitlement } from "@/lib/entitlement";
 import { paymentsOpen } from "@/lib/payments";
@@ -75,6 +71,10 @@ export async function POST(request: Request) {
       if (!paymentsOpen()) {
         console.warn("[apple] grant skipped — payments closed", note.notificationType);
         return NextResponse.json({ ok: true, processed: false, reason: "payments_closed" });
+      }
+      if (tx.environment === "Sandbox" && !sandboxAllowed(userId)) {
+        console.warn("[apple] grant: sandbox transaction refused for", userId);
+        return NextResponse.json({ ok: true, processed: false, reason: "sandbox" });
       }
       const tier = tierForAppleProduct(tx.productId);
       if (!userId) {

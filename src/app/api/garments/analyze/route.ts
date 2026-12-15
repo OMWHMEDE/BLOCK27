@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { USER_PHOTOS_BUCKET } from "@/lib/photos";
 import { analyzeGarmentImage } from "@/lib/brain/analyzeGarment";
 import { downscaleForVision } from "@/lib/images";
@@ -14,7 +15,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // Analyze a garment exactly once. The claim (pending -> analyzing) is atomic and
-// scoped to the user by RLS, so a duplicate trigger is a no-op. On success the
+// scoped to the user, so a duplicate trigger is a no-op. On success the
 // dense text record is stored and status becomes analyzed (or rejected). On a
 // transient failure the garment returns to pending so it can be retried later.
 export async function POST(request: Request) {
@@ -31,39 +32,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  // Claim: only one caller wins the transition to 'analyzing'. Normally that is
-  // pending -> analyzing. `reclaim` also allows analyzing -> analyzing, to pick
-  // up a row stranded by a function that died mid-analysis without reverting it.
-  // The client only sets reclaim once a row is provably dead (watched in
-  // 'analyzing' past the vision timeout), so this never interrupts a live call.
-  // Either way the claim is atomic — one caller wins — and the analysis below is
-  // unchanged.
-  const claim = supabase
-    .from("garments")
-    .update({ status: "analyzing" })
-    .eq("id", garmentId)
-    .eq("user_id", user.id);
-  const { data: claimed, error: claimErr } = await (reclaim
-    ? claim.in("status", ["pending", "analyzing"])
-    : claim.eq("status", "pending")
-  )
-    .select("id, photo_path")
-    .maybeSingle();
+  // Claim: only one caller wins the transition to 'analyzing'. Garment rows are
+  // server-written only (0036), so the claim runs as the service role through
+  // claim_garment_analysis, still scoped to this user. It allows pending ->
+  // analyzing, or — with `reclaim` — re-taking a row stranded in 'analyzing' by a
+  // function that died, but only once it has sat there longer than any live
+  // call could run. Each claim counts an attempt; a photo that fails three times
+  // is rejected instead of retried forever.
+  const admin = createAdminClient();
+  const { data: claimedRows, error: claimErr } = await admin.rpc("claim_garment_analysis", {
+    p_user_id: user.id,
+    p_garment_id: garmentId,
+    p_reclaim: reclaim === true,
+  });
 
   if (claimErr) {
-    // The claim WRITE failed (not a no-op). The usual cause is the DB rejecting
-    // status='analyzing' because migration 0003 hasn't been applied. Surface it
-    // instead of masquerading as "skipped" — this is what looked like a stuck
-    // spinner with no error.
     console.error("[analyze] claim failed", claimErr.message);
-    return NextResponse.json(
-      { ok: false, error: `Could not start analysis: ${claimErr.message}` },
-      { status: 500 },
-    );
+    return NextResponse.json({ ok: false, error: ERR_GENERIC }, { status: 500 });
   }
 
-  if (!claimed) {
-    // No error, no row: already analyzing/analyzed, or not this user's garment.
+  const claimed = (Array.isArray(claimedRows) ? claimedRows[0] : claimedRows) as
+    | { id: string; photo_path: string }
+    | null
+    | undefined;
+  if (!claimed?.id) {
+    // No row: already analyzing/analyzed, not this user's garment, or out of
+    // attempts (the function marks that one rejected).
     return NextResponse.json({ ok: true, skipped: true });
   }
 
@@ -84,7 +78,7 @@ export async function POST(request: Request) {
     const analysis = await analyzeGarmentImage(base64, mediaType, language);
 
     if (!analysis.usable) {
-      const { error: rejErr } = await supabase
+      const { error: rejErr } = await admin
         .from("garments")
         .update({
           status: "rejected",
@@ -106,7 +100,7 @@ export async function POST(request: Request) {
         ? analysis.accessory_type
         : null;
 
-    const { error: upErr } = await supabase
+    const { error: upErr } = await admin
       .from("garments")
       .update({
         status: "analyzed",
@@ -127,7 +121,7 @@ export async function POST(request: Request) {
       userId: user.id,
       extra: { garmentId },
     });
-    await supabase
+    await admin
       .from("garments")
       .update({ status: "pending" })
       .eq("id", garmentId)

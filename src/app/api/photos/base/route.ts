@@ -72,8 +72,9 @@ export async function POST(request: Request) {
   }
 
   // Passed — and only now is anything written.
-  const { error } = await supabase.storage
-    .from(USER_PHOTOS_BUCKET)
+  // Written with the service role: clients can't write into the bucket (0036).
+  const { error } = await createAdminClient()
+    .storage.from(USER_PHOTOS_BUCKET)
     .upload(basePhotoPath(user.id), result.bytes, {
       upsert: true,
       contentType: result.mediaType,
