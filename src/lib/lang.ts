@@ -12,7 +12,34 @@ export type Language =
   | "pt"
   | "de"
   | "ja"
-  | "ko";
+  | "ko"
+  | "it"
+  | "nl"
+  | "pl"
+  | "sv"
+  | "da"
+  | "nb"
+  | "fi"
+  | "cs"
+  | "sk"
+  | "hu"
+  | "ro"
+  | "el"
+  | "hr"
+  | "sl"
+  | "bg"
+  | "ca"
+  | "uk"
+  | "ru"
+  | "tr"
+  | "zh-Hans"
+  | "zh-Hant"
+  | "id"
+  | "ms"
+  | "th"
+  | "vi"
+  | "hi"
+  | "he";
 
 export const LANGUAGES: Language[] = [
   "en",
@@ -23,6 +50,33 @@ export const LANGUAGES: Language[] = [
   "de",
   "ja",
   "ko",
+  "it",
+  "nl",
+  "pl",
+  "sv",
+  "da",
+  "nb",
+  "fi",
+  "cs",
+  "sk",
+  "hu",
+  "ro",
+  "el",
+  "hr",
+  "sl",
+  "bg",
+  "ca",
+  "uk",
+  "ru",
+  "tr",
+  "zh-Hans",
+  "zh-Hant",
+  "id",
+  "ms",
+  "th",
+  "vi",
+  "hi",
+  "he",
 ];
 export const DEFAULT_LANGUAGE: Language = "en";
 
@@ -44,6 +98,33 @@ const LANGUAGE_NAMES: Record<Language, string> = {
   de: "German",
   ja: "Japanese",
   ko: "Korean",
+  it: "Italian",
+  nl: "Dutch",
+  pl: "Polish",
+  sv: "Swedish",
+  da: "Danish",
+  nb: "Norwegian (Bokmål)",
+  fi: "Finnish",
+  cs: "Czech",
+  sk: "Slovak",
+  hu: "Hungarian",
+  ro: "Romanian",
+  el: "Greek",
+  hr: "Croatian",
+  sl: "Slovenian",
+  bg: "Bulgarian",
+  ca: "Catalan",
+  uk: "Ukrainian",
+  ru: "Russian",
+  tr: "Turkish",
+  "zh-Hans": "Simplified Chinese",
+  "zh-Hant": "Traditional Chinese",
+  id: "Indonesian",
+  ms: "Malay",
+  th: "Thai",
+  vi: "Vietnamese",
+  hi: "Hindi",
+  he: "Hebrew",
 };
 
 // Appended to a brain's system prompt so the model answers in the user's
