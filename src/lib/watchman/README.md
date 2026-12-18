@@ -26,6 +26,18 @@ accounts, alerts. `/status` in the bot chat gives today so far.
 
 Owner accounts (`OWNER_UID`, `PAID_OVERRIDE_UIDS`) are never alerted or locked.
 
+## Pulse (app health, same pass, same chat)
+
+Messages only, each at most once per 3 hours:
+
+| Kind | Trigger |
+|---|---|
+| pulse_jobs_<kind> | 3+ jobs of a kind failed and at least half of them, last 30 min (with the last error) |
+| pulse_jobs_stuck | 3+ jobs queued/running for 15+ min |
+| pulse_analysis_stuck | 3+ uploaded pieces not analyzed after 10 min |
+| pulse_app_outfits / pulse_app_shopping | phones report 5+ failures, half or more, last hour |
+| pulse_silence | 40+ app opens the day before, 0 in the last 3 h |
+
 ## How a lock works
 
 A Supabase Auth ban (`ban_duration`). `authenticateRequest` also refuses a
