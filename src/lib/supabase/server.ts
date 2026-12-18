@@ -72,12 +72,22 @@ export async function authenticateRequest(
     const {
       data: { user },
     } = await supabase.auth.getUser(bearer);
-    return { supabase, user };
+    return { supabase, user: locked(user) ? null : user };
   }
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return { supabase, user };
+  return { supabase, user: locked(user) ? null : user };
+}
+
+// An account Watchman (or the founder) locked is a Supabase Auth ban. A ban
+// stops sign-in and refresh, but an access token already issued stays valid
+// until it expires; refusing it here makes the lock take effect at once.
+function locked(user: User | null): boolean {
+  const until = user?.banned_until;
+  if (!until) return false;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > Date.now();
 }

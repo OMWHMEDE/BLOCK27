@@ -5,6 +5,7 @@ import { handleComposition } from "@/lib/jobs/handlers/composition";
 import { handleShopping } from "@/lib/jobs/handlers/shopping";
 import { atOrOverCap, type MeteredOp } from "@/lib/limits";
 import { captureServerError } from "@/lib/sentry/report";
+import { withUser } from "@/lib/watchman/usage";
 
 // One place that turns a queued job into work. Claim (atomic, leased), dispatch
 // by kind, then complete or fail. Idempotent: a job already done, or held under a
@@ -57,7 +58,7 @@ export async function runJob(
   }
 
   try {
-    const { result, timings } = await dispatch(admin, job);
+    const { result, timings } = await withUser(job.user_id, () => dispatch(admin, job));
     await completeJob(admin, jobId, result ?? {}, timings ?? {});
     return { claimed: true, status: "done" };
   } catch (e) {

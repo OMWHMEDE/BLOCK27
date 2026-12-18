@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { GarmentAnalysis, OutfitPlan } from "@/lib/brain/types";
 import { languageInstruction, type Language } from "@/lib/lang";
+import { recordAi } from "@/lib/watchman/usage";
 
 // Composition is where taste lives. The BLOCK27 cost model budgets ~$0.01–0.02
 // per compose (Sonnet tier); OUTFIT_MODEL keeps it a one-line change to Opus for
@@ -67,6 +68,7 @@ const longOf = (m: IdMap, ids: string[]) =>
 // not. Lets the real cost per generation be read off the logs.
 function logUsage(call: string, usage: Anthropic.Usage | undefined) {
   if (!usage) return;
+  recordAi(call, MODEL, usage);
   console.log(
     `[ai-usage] ${call} in=${usage.input_tokens} cache_write=${usage.cache_creation_input_tokens ?? 0} cache_read=${usage.cache_read_input_tokens ?? 0} out=${usage.output_tokens}`,
   );
