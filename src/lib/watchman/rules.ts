@@ -166,17 +166,46 @@ function round(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-// Morning report: yesterday in numbers (UTC day).
+// The steps that matter, in order. Each is an event name the app sends.
+const JOURNEY: [string, string][] = [
+  ["app_open", "Opened"],
+  ["intro_done", "Intro"],
+  ["signup_done", "Signed up"],
+  ["wardrobe_5", "5 pieces"],
+  ["outfits_ready", "Outfits"],
+  ["wore_it", "Wore it"],
+  ["paywall_viewed", "Paywall"],
+];
+
+// Morning report: yesterday in numbers (UTC day), plus the user journey.
 export async function dailyDigest(admin: SupabaseClient): Promise<string> {
   const end = `${day()}T00:00:00.000Z`;
   const start = new Date(Date.parse(end) - 24 * 60 * MIN).toISOString();
   const label = start.slice(0, 10);
 
-  const [{ count: signups }, { data: usage }, { data: alerts }] = await Promise.all([
+  const [{ count: signups }, { data: usage }, { data: alerts }, { data: events }, { count: feedback }] = await Promise.all([
     admin.from("users").select("id", { count: "exact", head: true }).gte("created_at", start).lt("created_at", end),
     admin.from("ai_usage").select("user_id, call, cost_usd").gte("created_at", start).lt("created_at", end).limit(50000),
     admin.from("watch_alerts").select("kind, status").gte("created_at", start).lt("created_at", end).limit(1000),
+    admin
+      .from("events")
+      .select("name, user_id, device_id")
+      .in("name", JOURNEY.map(([name]) => name))
+      .gte("received_at", start)
+      .lt("received_at", end)
+      .limit(100000),
+    admin.from("feedback").select("id", { count: "exact", head: true }).gte("created_at", start).lt("created_at", end),
   ]);
+
+  // The user journey: how many different people reached each step yesterday.
+  const reached = new Map<string, Set<string>>();
+  for (const e of events ?? []) {
+    const who = e.user_id ?? e.device_id;
+    if (!who) continue;
+    if (!reached.has(e.name)) reached.set(e.name, new Set());
+    reached.get(e.name)!.add(who);
+  }
+  const journey = JOURNEY.map(([name, label]) => `${label} ${reached.get(name)?.size ?? 0}`).join(" → ");
 
   let total = 0;
   const byCall = new Map<string, number>();
@@ -199,5 +228,8 @@ export async function dailyDigest(admin: SupabaseClient): Promise<string> {
     ...calls.map(([c, v]) => `  ${c}: $${v.toFixed(2)}`),
     top.length ? `Top accounts: ${top.map(([id, v]) => `${short(id)} $${v.toFixed(2)}`).join(", ")}` : "Top accounts: none",
     `Alerts: ${alerts?.length ?? 0}, locked: ${locked}`,
+    "",
+    `Journey (people): ${journey}`,
+    `Feedback sent: ${feedback ?? 0}`,
   ].join("\n");
 }
