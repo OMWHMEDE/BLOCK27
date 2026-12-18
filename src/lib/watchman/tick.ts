@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { lockUser } from "@/lib/watchman/lock";
+import { findHealthIssues } from "@/lib/watchman/pulse";
 import { dailyDigest, findAlerts } from "@/lib/watchman/rules";
 import { edit, send } from "@/lib/watchman/telegram";
 
@@ -15,14 +16,17 @@ export const decisionButtons = (id: number) => [
 ];
 export const unlockButton = (id: number) => [{ text: "UNLOCK", data: `u:${id}` }];
 
-// One pass: raise new alerts, lock what nobody answered, send the morning report.
+// One pass: raise new alerts (Watchman + Pulse), lock what nobody answered,
+// send the morning report.
 export async function tick(admin: SupabaseClient) {
   let raised = 0;
   let autoLocked = 0;
 
   // 1. New alerts. dedupe_key is unique, so an alert already raised today is
   //    skipped by the insert itself.
-  for (const f of await findAlerts(admin)) {
+  // Pulse rides on the same pass: app-health problems are info alerts.
+  const found = [...(await findAlerts(admin)), ...(await findHealthIssues(admin))];
+  for (const f of found) {
     const { data, error } = await admin
       .from("watch_alerts")
       .upsert(
