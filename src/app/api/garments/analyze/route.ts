@@ -7,6 +7,7 @@ import { downscaleForVision } from "@/lib/images";
 import { getUserLanguage } from "@/lib/lang";
 import { captureServerError } from "@/lib/sentry/report";
 import { ERR_GENERIC } from "@/lib/support";
+import { withUser } from "@/lib/watchman/usage";
 
 // Node runtime (the Anthropic SDK + Buffer need it), and a duration long enough
 // for a vision call. Without this the platform default (~10s) can kill the
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
     const { bytes, mediaType } = await downscaleForVision(original);
     const base64 = bytes.toString("base64");
     const language = await getUserLanguage(supabase, user.id);
-    const analysis = await analyzeGarmentImage(base64, mediaType, language);
+    const analysis = await withUser(user.id, () => analyzeGarmentImage(base64, mediaType, language));
 
     if (!analysis.usable) {
       const { error: rejErr } = await admin

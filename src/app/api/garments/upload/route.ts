@@ -14,6 +14,7 @@ import { getPlan } from "@/lib/plan";
 import { parseCapError } from "@/lib/limits";
 import { paymentsOpen } from "@/lib/payments";
 import { touchLastActive } from "@/lib/biometric";
+import { withUser } from "@/lib/watchman/usage";
 
 // Garment upload — moderated before storage, exactly like the base photo. Bytes
 // checked in memory; only a passing image is written and its row recorded. A
@@ -94,7 +95,7 @@ export async function POST(request: Request) {
   }
   await recordUpload(admin, user.id);
 
-  const result = await gate(form?.get("file"), "garment");
+  const result = await withUser(user.id, () => gate(form?.get("file"), "garment"));
 
   if (result.status === "retry") {
     return NextResponse.json({ ok: false, reason: result.reason });

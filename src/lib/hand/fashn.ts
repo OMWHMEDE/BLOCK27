@@ -9,6 +9,7 @@ import {
   signedUrl,
   uploadToUserPhotos,
 } from "@/lib/supabase/storage";
+import { recordRender } from "@/lib/watchman/usage";
 
 // The FASHN provider. One garment layer per call: dress `person` in `garment`,
 // store the result at `out`. It runs inside a request, so the storage helpers
@@ -138,6 +139,7 @@ export class FashnHand implements Hand {
         };
       }
       id = json.id;
+      recordRender();
     } catch (e) {
       return {
         ok: false,

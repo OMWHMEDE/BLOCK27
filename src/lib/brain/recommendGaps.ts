@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { GarmentAnalysis, ShoppingPlan } from "@/lib/brain/types";
 import { languageInstruction, type Language } from "@/lib/lang";
+import { recordAi } from "@/lib/watchman/usage";
 
 // The shopping consultation. The BLOCK27 cost model budgets ~$0.03–0.05 here
 // (Sonnet tier); OUTFIT_MODEL keeps the taste model a one-line change. Reason
@@ -208,6 +209,7 @@ export async function recommendGaps(
   });
 
   const u = response.usage;
+  recordAi("shopping", MODEL, u);
   if (u) {
     console.log(
       `[ai-usage] shopping in=${u.input_tokens} cache_write=${u.cache_creation_input_tokens ?? 0} cache_read=${u.cache_read_input_tokens ?? 0} out=${u.output_tokens}`,

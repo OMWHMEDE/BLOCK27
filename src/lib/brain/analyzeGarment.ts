@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { GarmentAnalysis } from "@/lib/brain/types";
 import { languageInstruction, type Language } from "@/lib/lang";
 import { stripMarkup, stripMarkupList } from "@/lib/sanitize";
+import { recordAi } from "@/lib/watchman/usage";
 
 // Garment analysis is a bounded perception task run once on every garment. The
 // BLOCK27 cost model budgets ~$0.005 for it (Haiku tier); ANALYSIS_MODEL keeps
@@ -214,6 +215,7 @@ export async function analyzeGarmentImage(
     ],
   });
 
+  recordAi("analyze", MODEL, response.usage);
   const block = response.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") {
     throw new Error("Analysis did not return a garment record");

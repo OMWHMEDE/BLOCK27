@@ -13,6 +13,7 @@ import {
   purgeBiometricArtifacts,
   touchLastActive,
 } from "@/lib/biometric";
+import { withUser } from "@/lib/watchman/usage";
 
 // Base photo upload — moderated before storage. The bytes are checked in memory;
 // only a passing image is ever written to the permanent bucket. A rejected image
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   }
 
   const form = await request.formData().catch(() => null);
-  const result = await gate(form?.get("file"), "base");
+  const result = await withUser(user.id, () => gate(form?.get("file"), "base"));
 
   if (result.status === "retry") {
     return NextResponse.json({ ok: false, reason: result.reason });

@@ -7,6 +7,7 @@ import type {
   ModerationMedia,
   ModerationKind,
 } from "./types";
+import { recordAi } from "@/lib/watchman/usage";
 
 // The default moderator — the vision provider the app already uses (Anthropic).
 // No new third-party vendor. Reads ANTHROPIC_API_KEY at call time, backend only.
@@ -106,6 +107,7 @@ export class AnthropicModerator implements Moderator {
       ],
     });
 
+    recordAi(`moderate_${kind}`, MODEL, response.usage);
     const block = response.content.find((b) => b.type === "tool_use");
     if (!block || block.type !== "tool_use") {
       throw new Error("moderation returned no decision");
